@@ -253,9 +253,12 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="brand-lockup" aria-label="Total Authority">
-          <div className="brand-mark">TA</div>
+          <img
+            className="brand-logo"
+            src="/total-authority-logo.png"
+            alt="Total Authority AI Visibility"
+          />
           <div>
-            <p className="eyebrow">Total Authority</p>
             <h1>Live Audit Review</h1>
           </div>
         </div>
