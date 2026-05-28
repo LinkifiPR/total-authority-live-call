@@ -1,22 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowRight,
   Brush,
   CheckCircle2,
+  Circle,
   Download,
   Eraser,
   FileText,
   Highlighter,
   List,
   Loader2,
+  Maximize2,
+  Minimize2,
   Minus,
   Palette,
+  Pencil,
   Plus,
+  Square,
   Upload,
   ZoomIn,
   ZoomOut
 } from "lucide-react";
-import { createStroke, drawStroke, extendStroke, getCanvasPoint } from "./lib/drawing";
-import type { Stroke } from "./lib/drawing";
+import {
+  createShape,
+  createStroke,
+  drawElement,
+  extendShape,
+  extendStroke,
+  getCanvasPoint
+} from "./lib/drawing";
+import type { DrawingElement, ShapeKind } from "./lib/drawing";
 import { exportElementAsPdf } from "./lib/notesExport";
 
 type PdfPage = {
@@ -29,6 +42,18 @@ type PdfPage = {
 const colors = ["#F97315", "#111827", "#2563EB", "#16A34A", "#DC2626", "#9333EA"];
 
 const starterNotes = `<h2>Call Notes</h2><ul><li>Audit finding:</li><li>Client reaction:</li><li>Recommended next step:</li></ul>`;
+type AnnotationTool = "pen" | ShapeKind;
+
+const annotationTools: Array<{
+  tool: AnnotationTool;
+  label: string;
+  Icon: typeof Pencil;
+}> = [
+  { tool: "pen", label: "Pen", Icon: Pencil },
+  { tool: "rectangle", label: "Rectangle", Icon: Square },
+  { tool: "ellipse", label: "Ellipse", Icon: Circle },
+  { tool: "arrow", label: "Arrow", Icon: ArrowRight }
+];
 
 export default function App() {
   const [clientName, setClientName] = useState("Client");
@@ -38,10 +63,12 @@ export default function App() {
   const [scale, setScale] = useState(1.2);
   const [activeColor, setActiveColor] = useState("#F97315");
   const [brushSize, setBrushSize] = useState(4);
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
-  const [draftStroke, setDraftStroke] = useState<Stroke | null>(null);
+  const [activeTool, setActiveTool] = useState<AnnotationTool>("pen");
+  const [drawingItems, setDrawingItems] = useState<DrawingElement[]>([]);
+  const [draftItem, setDraftItem] = useState<DrawingElement | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isPdfChromeCollapsed, setIsPdfChromeCollapsed] = useState(false);
   const notesRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -92,6 +119,7 @@ export default function App() {
       }
 
       setPages(renderedPages);
+      setIsPdfChromeCollapsed(true);
       setPdfStatus(`${file.name} rendered with ${document.numPages} page${document.numPages === 1 ? "" : "s"}.`);
     },
     [scale]
@@ -134,15 +162,15 @@ export default function App() {
 
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.clearRect(0, 0, rect.width, rect.height);
-      [...strokes, ...(draftStroke ? [draftStroke] : [])].forEach((stroke) => {
-        drawStroke(context, stroke);
+      [...drawingItems, ...(draftItem ? [draftItem] : [])].forEach((item) => {
+        drawElement(context, item);
       });
     };
 
     resizeCanvas();
     window.addEventListener("resize", resizeCanvas);
     return () => window.removeEventListener("resize", resizeCanvas);
-  }, [strokes, draftStroke]);
+  }, [drawingItems, draftItem]);
 
   const startDrawing = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -153,7 +181,12 @@ export default function App() {
 
     event.currentTarget.setPointerCapture(event.pointerId);
     setIsDrawing(true);
-    setDraftStroke(createStroke(getCanvasPoint(event, canvas), activeColor, brushSize));
+    const point = getCanvasPoint(event, canvas);
+    setDraftItem(
+      activeTool === "pen"
+        ? createStroke(point, activeColor, brushSize)
+        : createShape(activeTool, point, activeColor, brushSize)
+    );
   };
 
   const continueDrawing = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -163,15 +196,20 @@ export default function App() {
       return;
     }
 
-    setDraftStroke((current) =>
-      current ? extendStroke(current, getCanvasPoint(event, canvas)) : current
-    );
+    setDraftItem((current) => {
+      if (!current) {
+        return current;
+      }
+
+      const point = getCanvasPoint(event, canvas);
+      return current.type === "pen" ? extendStroke(current, point) : extendShape(current, point);
+    });
   };
 
   const finishDrawing = () => {
-    setDraftStroke((current) => {
+    setDraftItem((current) => {
       if (current) {
-        setStrokes((items) => [...items, current]);
+        setDrawingItems((items) => [...items, current]);
       }
 
       return null;
@@ -239,16 +277,30 @@ export default function App() {
       </header>
 
       <main className="workspace">
-        <section className="pdf-panel" aria-label="PDF audit viewer">
+        <section
+          className={`pdf-panel ${isPdfChromeCollapsed ? "is-compact" : ""}`}
+          aria-label="PDF audit viewer"
+        >
           <div className="panel-head">
             <div>
               <p className="eyebrow">Audit Report</p>
               <h2>{pdfName || "PDF Viewer"}</h2>
             </div>
-            <span className="status-pill">
-              <FileText size={16} />
-              {pdfMeta}
-            </span>
+            <div className="panel-actions">
+              {pages.length > 0 ? (
+                <button
+                  className="tertiary-action"
+                  onClick={() => setIsPdfChromeCollapsed((value) => !value)}
+                >
+                  {isPdfChromeCollapsed ? <Maximize2 size={16} /> : <Minimize2 size={16} />}
+                  {isPdfChromeCollapsed ? "Show controls" : "Focus PDF"}
+                </button>
+              ) : null}
+              <span className="status-pill">
+                <FileText size={16} />
+                {pdfMeta}
+              </span>
+            </div>
           </div>
 
           <div className="pdf-toolbar">
@@ -319,6 +371,19 @@ export default function App() {
             <button onClick={insertHighlight} title="Highlight selection">
               <Highlighter size={17} />
             </button>
+            <div className="tool-segment" aria-label="Annotation tools">
+              {annotationTools.map(({ tool, label, Icon }) => (
+                <button
+                  key={tool}
+                  className={activeTool === tool ? "active" : ""}
+                  onClick={() => setActiveTool(tool)}
+                  title={label}
+                  aria-label={label}
+                >
+                  <Icon size={17} />
+                </button>
+              ))}
+            </div>
             <label title="Brush size">
               <Minus size={14} />
               <input
@@ -342,7 +407,7 @@ export default function App() {
                 />
               ))}
             </div>
-            <button onClick={() => setStrokes([])} title="Clear drawing">
+            <button onClick={() => setDrawingItems([])} title="Clear drawing">
               <Eraser size={17} />
             </button>
           </div>
@@ -368,7 +433,7 @@ export default function App() {
                 onPointerMove={continueDrawing}
                 onPointerUp={finishDrawing}
                 onPointerCancel={finishDrawing}
-                aria-label="Freehand drawing canvas"
+                aria-label="Annotation drawing canvas"
               />
             </div>
           </div>

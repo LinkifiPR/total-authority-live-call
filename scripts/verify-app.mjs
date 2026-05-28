@@ -34,9 +34,8 @@ const page = await browser.newPage({
 try {
   await page.goto(appUrl);
   await page.setInputFiles("input[type='file']", samplePdfPath);
-  await page
-    .getByText("sample-audit-report.pdf rendered with 2 pages.")
-    .waitFor({ timeout: 30000 });
+  await page.locator(".pdf-page").first().waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: /Show controls/i }).waitFor({ timeout: 30000 });
   await page.getByLabel("Client name").fill("ACME Roofing");
   await page.locator(".notes-editor").evaluate((editor) => {
     editor.innerHTML = `
@@ -49,7 +48,7 @@ try {
     `;
   });
 
-  const canvas = page.locator("canvas[aria-label='Freehand drawing canvas']");
+  const canvas = page.locator("canvas[aria-label='Annotation drawing canvas']");
   const box = await canvas.boundingBox();
 
   if (!box) {
@@ -60,6 +59,16 @@ try {
   await page.mouse.down();
   await page.mouse.move(box.x + 160, box.y + 135, { steps: 8 });
   await page.mouse.move(box.x + 285, box.y + 72, { steps: 8 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Rectangle" }).click();
+  await page.mouse.move(box.x + 330, box.y + 54);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 500, box.y + 142, { steps: 6 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Arrow" }).click();
+  await page.mouse.move(box.x + 95, box.y + 220);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 280, box.y + 178, { steps: 6 });
   await page.mouse.up();
 
   await page.screenshot({ path: desktopScreenshotPath, fullPage: true });
