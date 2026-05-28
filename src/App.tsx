@@ -30,6 +30,7 @@ import {
   getCanvasPoint
 } from "./lib/drawing";
 import type { DrawingElement, ShapeKind } from "./lib/drawing";
+import { cropCanvasBottomWhitespace } from "./lib/canvasCrop";
 import { exportElementAsPdf } from "./lib/notesExport";
 
 type PdfPage = {
@@ -110,11 +111,12 @@ export default function App() {
         canvas.width = viewport.width;
         canvas.height = viewport.height;
         await page.render({ canvas, canvasContext: context, viewport }).promise;
+        const croppedCanvas = cropCanvasBottomWhitespace(canvas);
         renderedPages.push({
           pageNumber,
-          dataUrl: canvas.toDataURL("image/png"),
-          width: viewport.width,
-          height: viewport.height
+          dataUrl: croppedCanvas.toDataURL("image/png"),
+          width: croppedCanvas.width,
+          height: croppedCanvas.height
         });
       }
 
