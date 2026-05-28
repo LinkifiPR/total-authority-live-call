@@ -171,7 +171,8 @@ h3 {
 
 .pdf-panel,
 .notes-panel {
-  min-height: calc(100vh - 120px);
+  height: calc(100vh - 120px);
+  min-height: 620px;
   overflow: hidden;
   border: 1px solid rgba(23, 32, 27, 0.1);
   border-radius: 8px;
@@ -179,6 +180,8 @@ h3 {
 }
 
 .pdf-panel {
+  display: flex;
+  flex-direction: column;
   background: #e8e3d8;
 }
 
@@ -265,7 +268,7 @@ h3 {
 }
 
 .pdf-panel.is-compact .pdf-scroll {
-  height: calc(100vh - 199px);
+  height: auto;
 }
 
 .upload-button {
@@ -321,7 +324,9 @@ h3 {
 }
 
 .pdf-scroll {
-  height: calc(100vh - 277px);
+  flex: 1;
+  height: auto;
+  min-height: 0;
   overflow: auto;
   scroll-behavior: smooth;
   background: #e8e3d8;
@@ -532,6 +537,7 @@ h3 {
 
   .pdf-panel,
   .notes-panel {
+    height: auto;
     min-height: auto;
   }
 
