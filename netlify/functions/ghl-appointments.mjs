@@ -70,7 +70,7 @@ function getConfig() {
     envFilter("groupId", "GHL_GROUP_ID");
 
   return {
-    token: process.env.GHL_API_TOKEN || "",
+    token: normalizeBearerToken(process.env.GHL_API_TOKEN || ""),
     locationId: process.env.GHL_LOCATION_ID || "",
     version: process.env.GHL_API_VERSION || DEFAULT_VERSION,
     calendarFilters: calendarFilters.length > 0 ? calendarFilters : fallbackFilter ? [fallbackFilter] : []
@@ -80,6 +80,10 @@ function getConfig() {
 function envFilter(key, envName) {
   const value = process.env[envName];
   return value ? { key, value } : null;
+}
+
+function normalizeBearerToken(value) {
+  return value.trim().replace(/^Bearer\s+/i, "");
 }
 
 async function fetchCalendarAppointments({ config, calendarFilter, startTime, endTime }) {

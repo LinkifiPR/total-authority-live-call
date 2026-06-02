@@ -10,7 +10,7 @@ afterEach(() => {
 
 describe("ghl-appointments function", () => {
   it("queries each configured calendar ID and returns sorted appointments", async () => {
-    process.env.GHL_API_TOKEN = "token";
+    process.env.GHL_API_TOKEN = "Bearer token";
     process.env.GHL_LOCATION_ID = "loc_1";
     process.env.GHL_CALENDAR_ID_1 = "cal_1";
     process.env.GHL_CALENDAR_ID_2 = "cal_2";
@@ -60,6 +60,7 @@ describe("ghl-appointments function", () => {
     expect(firstRequestUrl.searchParams.get("startTime")).toBe("1780272000000");
     expect(firstRequestUrl.searchParams.get("endTime")).toBe("1781049600000");
     expect(firstRequestHeaders.Version).toBe("2023-02-21");
+    expect(firstRequestHeaders.Authorization).toBe("Bearer token");
     expect(body.appointments.map((appointment) => appointment.id)).toEqual([
       "evt_cal_2",
       "evt_cal_1",
