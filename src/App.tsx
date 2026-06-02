@@ -68,10 +68,6 @@ export default function App() {
           { signal: controller.signal }
         );
 
-        if (!response.ok) {
-          throw new Error("Booked calls could not be loaded.");
-        }
-
         if (!response.headers.get("content-type")?.includes("application/json")) {
           throw new Error("HighLevel calendar is available after Netlify Functions are enabled.");
         }
@@ -82,6 +78,10 @@ export default function App() {
           message?: string;
           error?: string;
         };
+
+        if (!response.ok) {
+          throw new Error(data.error || data.message || "Booked calls could not be loaded.");
+        }
 
         if (data.configured === false) {
           setAppointments([]);

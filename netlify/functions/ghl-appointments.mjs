@@ -1,5 +1,5 @@
 const HIGHLEVEL_EVENTS_URL = "https://services.leadconnectorhq.com/calendars/events";
-const DEFAULT_VERSION = "2021-07-28";
+const DEFAULT_VERSION = "2023-02-21";
 
 export async function handler(event) {
   if (event.httpMethod !== "GET") {
@@ -18,10 +18,12 @@ export async function handler(event) {
   }
 
   const now = new Date();
-  const startTime = event.queryStringParameters?.start || now.toISOString();
+  const startTime = toHighLevelTimestamp(event.queryStringParameters?.start || now.toISOString());
   const endTime =
-    event.queryStringParameters?.end ||
-    new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    toHighLevelTimestamp(
+      event.queryStringParameters?.end ||
+        new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
+    );
   try {
     const results = await Promise.allSettled(
       config.calendarFilters.map((calendarFilter) =>
@@ -89,6 +91,7 @@ async function fetchCalendarAppointments({ config, calendarFilter, startTime, en
 
   const response = await fetch(requestUrl, {
     headers: {
+      Accept: "application/json",
       Authorization: `Bearer ${config.token}`,
       Version: config.version,
       "Location-Id": config.locationId
@@ -97,7 +100,10 @@ async function fetchCalendarAppointments({ config, calendarFilter, startTime, en
   const payload = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(getHighLevelError(payload) || "HighLevel calendar request failed.");
+    throw new Error(
+      getHighLevelError(payload) ||
+        `HighLevel calendar request failed with status ${response.status}.`
+    );
   }
 
   return normalizeAppointments(payload);
@@ -157,11 +163,31 @@ function getHighLevelError(payload) {
     return "";
   }
 
-  return firstString(payload.message, payload.error, payload.error_description);
+  const nestedError = isRecord(payload.error) ? firstString(payload.error.message) : "";
+  const errors = Array.isArray(payload.errors) ? payload.errors.filter(isRecord) : [];
+  const firstNestedErrors = errors
+    .map((error) => firstString(error.message, error.error))
+    .find(Boolean);
+
+  return firstString(payload.message, payload.error, payload.error_description, nestedError, firstNestedErrors);
 }
 
 function firstString(...values) {
   return values.find((value) => typeof value === "string" && value.trim() !== "");
+}
+
+function toHighLevelTimestamp(value) {
+  if (typeof value === "string" && /^\d+$/.test(value)) {
+    return value;
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return String(value);
+  }
+
+  return String(date.getTime());
 }
 
 function isRecord(value) {

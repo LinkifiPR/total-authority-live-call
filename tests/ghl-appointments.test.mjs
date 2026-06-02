@@ -52,9 +52,14 @@ describe("ghl-appointments function", () => {
     const requestedCalendarIds = global.fetch.mock.calls.map(([url]) =>
       new URL(url).searchParams.get("calendarId")
     );
+    const firstRequestUrl = new URL(global.fetch.mock.calls[0][0]);
+    const firstRequestHeaders = global.fetch.mock.calls[0][1].headers;
 
     expect(response.statusCode).toBe(200);
     expect(requestedCalendarIds).toEqual(["cal_1", "cal_2", "cal_3"]);
+    expect(firstRequestUrl.searchParams.get("startTime")).toBe("1780272000000");
+    expect(firstRequestUrl.searchParams.get("endTime")).toBe("1781049600000");
+    expect(firstRequestHeaders.Version).toBe("2023-02-21");
     expect(body.appointments.map((appointment) => appointment.id)).toEqual([
       "evt_cal_2",
       "evt_cal_1",
