@@ -52,7 +52,13 @@ selector:
 
 The function also supports the older single `GHL_CALENDAR_ID`, `GHL_USER_ID`,
 or `GHL_GROUP_ID` fallback if none of the numbered calendar IDs are present.
-The optional `GHL_API_VERSION` defaults to `2021-07-28`.
+The optional `GHL_API_VERSION` defaults to `2023-02-21`.
+
+The HighLevel Private Integration needs these scopes:
+
+- `calendars/events.readonly`
+- `contacts.readonly` so the app can fetch the contact email when calendar
+  events only return `contactId`.
 
 ## Decisions
 

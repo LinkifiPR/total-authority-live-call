@@ -96,20 +96,81 @@ async function fetchCalendarAppointments({ config, calendarFilter, startTime, en
   const bearerResult = await fetchHighLevel(requestUrl, config, `Bearer ${config.token}`);
 
   if (bearerResult.response.ok) {
-    return normalizeAppointments(bearerResult.payload);
+    return enrichAppointmentsWithContacts(normalizeAppointments(bearerResult.payload), config);
   }
 
   if (bearerResult.response.status === 401 && authErrorLooksRetryable(bearerResult.payload)) {
     const rawResult = await fetchHighLevel(requestUrl, config, config.token);
 
     if (rawResult.response.ok) {
-      return normalizeAppointments(rawResult.payload);
+      return enrichAppointmentsWithContacts(normalizeAppointments(rawResult.payload), config);
     }
 
     throwHighLevelError(rawResult.response, rawResult.payload);
   }
 
   throwHighLevelError(bearerResult.response, bearerResult.payload);
+}
+
+async function enrichAppointmentsWithContacts(appointments, config) {
+  const contactIds = Array.from(
+    new Set(
+      appointments
+        .filter((appointment) => !appointment.email && appointment.contactId)
+        .map((appointment) => appointment.contactId)
+    )
+  );
+
+  if (contactIds.length === 0) {
+    return appointments;
+  }
+
+  const contactResults = await Promise.allSettled(
+    contactIds.map(async (contactId) => [contactId, await fetchContact(contactId, config)])
+  );
+  const contactsById = new Map(
+    contactResults
+      .filter((result) => result.status === "fulfilled")
+      .map((result) => result.value)
+  );
+
+  return appointments.map((appointment) => {
+    if (appointment.email || !appointment.contactId) {
+      return appointment;
+    }
+
+    const contact = contactsById.get(appointment.contactId);
+    const email = contact ? firstString(contact.email, contact.emailAddress, contact.emailLowerCase) : "";
+
+    return email ? { ...appointment, email } : appointment;
+  });
+}
+
+async function fetchContact(contactId, config) {
+  const requestUrl = new URL(`https://services.leadconnectorhq.com/contacts/${encodeURIComponent(contactId)}`);
+  const bearerResult = await fetchHighLevel(requestUrl, config, `Bearer ${config.token}`);
+
+  if (bearerResult.response.ok) {
+    return normalizeContactPayload(bearerResult.payload);
+  }
+
+  if (bearerResult.response.status === 401 && authErrorLooksRetryable(bearerResult.payload)) {
+    const rawResult = await fetchHighLevel(requestUrl, config, config.token);
+
+    if (rawResult.response.ok) {
+      return normalizeContactPayload(rawResult.payload);
+    }
+  }
+
+  return null;
+}
+
+function normalizeContactPayload(payload) {
+  if (!isRecord(payload)) {
+    return {};
+  }
+
+  return isRecord(payload.contact) ? payload.contact : payload;
 }
 
 async function fetchHighLevel(requestUrl, config, authorization) {

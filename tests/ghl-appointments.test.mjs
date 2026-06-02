@@ -129,4 +129,56 @@ describe("ghl-appointments function", () => {
     expect(authorizations).toEqual(["Bearer opaque-private-token", "opaque-private-token"]);
     expect(body.appointments[0].clientName).toBe("Fallback Client");
   });
+
+  it("fetches the linked contact when a calendar event omits the email", async () => {
+    process.env.GHL_API_TOKEN = "header.payload.signature";
+    process.env.GHL_LOCATION_ID = "loc_1";
+    process.env.GHL_CALENDAR_ID_1 = "cal_1";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        const requestUrl = new URL(url);
+
+        if (requestUrl.pathname.includes("/contacts/contact_1")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              contact: {
+                id: "contact_1",
+                email: "test@test.com"
+              }
+            })
+          };
+        }
+
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            events: [
+              {
+                id: "evt_1",
+                startTime: "2026-06-05T10:00:00.000Z",
+                contactId: "contact_1",
+                name: "TEST TEST"
+              }
+            ]
+          })
+        };
+      })
+    );
+
+    const response = await handler({
+      httpMethod: "GET",
+      queryStringParameters: {}
+    });
+    const body = JSON.parse(response.body);
+
+    expect(response.statusCode).toBe(200);
+    expect(body.appointments[0]).toMatchObject({
+      clientName: "TEST TEST",
+      email: "test@test.com"
+    });
+  });
 });
