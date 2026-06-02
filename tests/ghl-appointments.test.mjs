@@ -32,7 +32,7 @@ describe("ghl-appointments function", () => {
                     : "2026-06-05T10:00:00.000Z",
                 contact: {
                   name: `Client ${calendarId}`,
-                  email: `${calendarId}@example.com`
+                  emailAddress: `${calendarId}@example.com`
                 }
               }
             ]
@@ -66,6 +66,7 @@ describe("ghl-appointments function", () => {
       "evt_cal_1",
       "evt_cal_3"
     ]);
+    expect(body.appointments[0].email).toBe("cal_2@example.com");
   });
 
   it("reports setup instructions when no numbered calendar IDs are configured", async () => {

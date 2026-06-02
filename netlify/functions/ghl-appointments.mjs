@@ -168,6 +168,10 @@ function getAppointmentRecords(payload) {
 
 function normalizeAppointment(record, index) {
   const contact = isRecord(record.contact) ? record.contact : {};
+  const contactDetails = isRecord(record.contactDetails) ? record.contactDetails : {};
+  const contactInfo = isRecord(record.contactInfo) ? record.contactInfo : {};
+  const contactSnapshot = isRecord(record.contactSnapshot) ? record.contactSnapshot : {};
+  const formData = isRecord(record.formData) ? record.formData : {};
   const startTime = firstString(record.startTime, record.start, record.appointmentStartTime);
 
   if (!startTime) {
@@ -182,7 +186,24 @@ function normalizeAppointment(record, index) {
     calendarId: firstString(record.calendarId, record.calendarID),
     contactId: firstString(contact.id, contact.contactId, record.contactId),
     clientName: firstString(contact.name, contact.fullName, record.contactName, record.clientName, record.name),
-    email: firstString(contact.email, record.contactEmail, record.email)
+    email: firstString(
+      contact.email,
+      contact.emailAddress,
+      contact.email_address,
+      contactDetails.email,
+      contactDetails.emailAddress,
+      contactInfo.email,
+      contactInfo.emailAddress,
+      contactSnapshot.email,
+      contactSnapshot.emailAddress,
+      formData.email,
+      formData.emailAddress,
+      record.contactEmail,
+      record.email,
+      record.emailAddress,
+      record.email_address,
+      findEmailValue(record)
+    )
   };
 }
 
@@ -202,6 +223,40 @@ function getHighLevelError(payload) {
 
 function firstString(...values) {
   return values.find((value) => typeof value === "string" && value.trim() !== "");
+}
+
+function findEmailValue(value) {
+  const visited = new Set();
+
+  function visit(current) {
+    if (!isRecord(current) || visited.has(current)) {
+      return undefined;
+    }
+
+    visited.add(current);
+
+    for (const [key, fieldValue] of Object.entries(current)) {
+      if (key.toLowerCase().includes("email") && typeof fieldValue === "string" && isEmail(fieldValue)) {
+        return fieldValue;
+      }
+    }
+
+    for (const fieldValue of Object.values(current)) {
+      const nestedEmail = visit(fieldValue);
+
+      if (nestedEmail) {
+        return nestedEmail;
+      }
+    }
+
+    return undefined;
+  }
+
+  return visit(value);
+}
+
+function isEmail(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
 function toHighLevelTimestamp(value) {

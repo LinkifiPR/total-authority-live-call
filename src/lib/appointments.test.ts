@@ -54,6 +54,44 @@ describe("appointment helpers", () => {
     });
   });
 
+  it("pulls email from nested HighLevel contact info fields", () => {
+    const appointments = normalizeAppointments({
+      events: [
+        {
+          id: "evt_3",
+          startTime: "2026-06-07T11:00:00.000Z",
+          name: "TEST TEST",
+          contactInfo: {
+            emailAddress: "real-client@example.com"
+          }
+        }
+      ]
+    });
+
+    expect(appointments[0]).toMatchObject({
+      id: "evt_3",
+      clientName: "TEST TEST",
+      email: "real-client@example.com"
+    });
+  });
+
+  it("falls back to email-looking custom fields when HighLevel nests the form payload", () => {
+    const appointments = normalizeAppointments({
+      events: [
+        {
+          id: "evt_4",
+          startTime: "2026-06-07T12:00:00.000Z",
+          name: "TEST TEST",
+          customFields: {
+            formEmail: "custom-field@example.com"
+          }
+        }
+      ]
+    });
+
+    expect(appointments[0].email).toBe("custom-field@example.com");
+  });
+
   it("formats a readable selector label", () => {
     expect(
       formatAppointmentOption(
