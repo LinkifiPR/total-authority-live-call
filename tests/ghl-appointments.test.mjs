@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { handler } from "./ghl-appointments.mjs";
+import { handler } from "../netlify/functions/ghl-appointments.mjs";
 
 const originalEnv = { ...process.env };
 
