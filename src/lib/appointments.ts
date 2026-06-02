@@ -6,7 +6,6 @@ export type Appointment = {
   contactId?: string;
   clientName?: string;
   email?: string;
-  phone?: string;
 };
 
 type UnknownRecord = Record<string, unknown>;
@@ -73,8 +72,7 @@ function normalizeAppointment(record: UnknownRecord, index: number): Appointment
       record.clientName,
       record.name
     ),
-    email: firstString(contact.email, record.contactEmail, record.email),
-    phone: firstString(contact.phone, record.contactPhone, record.phone)
+    email: firstString(contact.email, record.contactEmail, record.email)
   };
 }
 

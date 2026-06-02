@@ -8,12 +8,12 @@ export async function handler(event) {
 
   const config = getConfig();
 
-  if (!config.token || !config.locationId || !config.calendarFilter.value) {
+  if (!config.token || !config.locationId || config.calendarFilters.length === 0) {
     return jsonResponse(200, {
       configured: false,
       appointments: [],
       message:
-        "Set GHL_API_TOKEN, GHL_LOCATION_ID, and one of GHL_CALENDAR_ID, GHL_USER_ID, or GHL_GROUP_ID in Netlify."
+        "Set GHL_API_TOKEN, GHL_LOCATION_ID, and at least one GHL_CALENDAR_ID_1, GHL_CALENDAR_ID_2, or GHL_CALENDAR_ID_3 in Netlify."
     });
   }
 
@@ -22,33 +22,30 @@ export async function handler(event) {
   const endTime =
     event.queryStringParameters?.end ||
     new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
-  const requestUrl = new URL(HIGHLEVEL_EVENTS_URL);
-  requestUrl.searchParams.set("locationId", config.locationId);
-  requestUrl.searchParams.set("startTime", startTime);
-  requestUrl.searchParams.set("endTime", endTime);
-  requestUrl.searchParams.set(config.calendarFilter.key, config.calendarFilter.value);
-
   try {
-    const response = await fetch(requestUrl, {
-      headers: {
-        Authorization: `Bearer ${config.token}`,
-        Version: config.version,
-        "Location-Id": config.locationId
-      }
-    });
-    const payload = await response.json().catch(() => ({}));
+    const results = await Promise.allSettled(
+      config.calendarFilters.map((calendarFilter) =>
+        fetchCalendarAppointments({ config, calendarFilter, startTime, endTime })
+      )
+    );
+    const fulfilledResults = results.filter((result) => result.status === "fulfilled");
+    const successfulAppointments = fulfilledResults.flatMap((result) => result.value);
+    const failedResults = results.filter((result) => result.status === "rejected");
 
-    if (!response.ok) {
-      return jsonResponse(response.status, {
+    if (fulfilledResults.length === 0 && failedResults.length > 0) {
+      const firstError = failedResults[0].reason;
+
+      return jsonResponse(502, {
         configured: true,
         appointments: [],
-        error: getHighLevelError(payload) || "HighLevel calendar request failed."
+        error: firstError instanceof Error ? firstError.message : "HighLevel calendar request failed."
       });
     }
 
     return jsonResponse(200, {
       configured: true,
-      appointments: normalizeAppointments(payload)
+      appointments: dedupeAppointments(successfulAppointments).sort(sortByStartTime),
+      failedCalendarCount: failedResults.length
     });
   } catch (error) {
     return jsonResponse(502, {
@@ -60,22 +57,58 @@ export async function handler(event) {
 }
 
 function getConfig() {
-  const calendarFilter =
+  const calendarFilters = [
+    envFilter("calendarId", "GHL_CALENDAR_ID_1"),
+    envFilter("calendarId", "GHL_CALENDAR_ID_2"),
+    envFilter("calendarId", "GHL_CALENDAR_ID_3")
+  ].filter(Boolean);
+  const fallbackFilter =
     envFilter("calendarId", "GHL_CALENDAR_ID") ||
     envFilter("userId", "GHL_USER_ID") ||
-    envFilter("groupId", "GHL_GROUP_ID") || { key: "calendarId", value: "" };
+    envFilter("groupId", "GHL_GROUP_ID");
 
   return {
     token: process.env.GHL_API_TOKEN || "",
     locationId: process.env.GHL_LOCATION_ID || "",
     version: process.env.GHL_API_VERSION || DEFAULT_VERSION,
-    calendarFilter
+    calendarFilters: calendarFilters.length > 0 ? calendarFilters : fallbackFilter ? [fallbackFilter] : []
   };
 }
 
 function envFilter(key, envName) {
   const value = process.env[envName];
   return value ? { key, value } : null;
+}
+
+async function fetchCalendarAppointments({ config, calendarFilter, startTime, endTime }) {
+  const requestUrl = new URL(HIGHLEVEL_EVENTS_URL);
+  requestUrl.searchParams.set("locationId", config.locationId);
+  requestUrl.searchParams.set("startTime", startTime);
+  requestUrl.searchParams.set("endTime", endTime);
+  requestUrl.searchParams.set(calendarFilter.key, calendarFilter.value);
+
+  const response = await fetch(requestUrl, {
+    headers: {
+      Authorization: `Bearer ${config.token}`,
+      Version: config.version,
+      "Location-Id": config.locationId
+    }
+  });
+  const payload = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(getHighLevelError(payload) || "HighLevel calendar request failed.");
+  }
+
+  return normalizeAppointments(payload);
+}
+
+function dedupeAppointments(appointments) {
+  return Array.from(new Map(appointments.map((appointment) => [appointment.id, appointment])).values());
+}
+
+function sortByStartTime(first, second) {
+  return new Date(first.startTime).getTime() - new Date(second.startTime).getTime();
 }
 
 function normalizeAppointments(payload) {
@@ -115,8 +148,7 @@ function normalizeAppointment(record, index) {
     calendarId: firstString(record.calendarId, record.calendarID),
     contactId: firstString(contact.id, contact.contactId, record.contactId),
     clientName: firstString(contact.name, contact.fullName, record.contactName, record.clientName, record.name),
-    email: firstString(contact.email, record.contactEmail, record.email),
-    phone: firstString(contact.phone, record.contactPhone, record.phone)
+    email: firstString(contact.email, record.contactEmail, record.email)
   };
 }
 

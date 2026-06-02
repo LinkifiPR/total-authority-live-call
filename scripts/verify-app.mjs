@@ -38,7 +38,6 @@ try {
   await page.getByRole("button", { name: /Show controls/i }).waitFor({ timeout: 30000 });
   await page.getByLabel("Client name").fill("ACME Roofing");
   await page.getByLabel("Client email").fill("owner@acme.example");
-  await page.getByLabel("Client phone").fill("+44 7700 900123");
   await page.locator(".notes-editor").evaluate((editor) => {
     editor.innerHTML = `
       <h2>Call Notes</h2>

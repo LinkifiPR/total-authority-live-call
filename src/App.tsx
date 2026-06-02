@@ -32,7 +32,6 @@ const starterNotes = `<h2>Call Notes</h2><ul><li>Audit finding:</li><li>Client r
 export default function App() {
   const [clientName, setClientName] = useState("Client");
   const [clientEmail, setClientEmail] = useState("");
-  const [clientPhone, setClientPhone] = useState("");
   const [callDateTime, setCallDateTime] = useState("");
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [selectedAppointmentId, setSelectedAppointmentId] = useState("");
@@ -202,7 +201,6 @@ export default function App() {
 
     setClientName(appointment.clientName || appointment.title || "Client");
     setClientEmail(appointment.email || "");
-    setClientPhone(appointment.phone || "");
     setCallDateTime(appointment.startTime);
   };
 
@@ -275,16 +273,6 @@ export default function App() {
               aria-label="Client email"
               type="email"
               placeholder="client@example.com"
-            />
-          </label>
-          <label>
-            Phone
-            <input
-              value={clientPhone}
-              onChange={(event) => setClientPhone(event.target.value)}
-              aria-label="Client phone"
-              type="tel"
-              placeholder="+44..."
             />
           </label>
           <button className="primary-action" onClick={exportNotes} disabled={isExporting}>
@@ -417,10 +405,6 @@ export default function App() {
                 <div>
                   <dt>Email</dt>
                   <dd>{clientEmail || "Not added"}</dd>
-                </div>
-                <div>
-                  <dt>Phone</dt>
-                  <dd>{clientPhone || "Not added"}</dd>
                 </div>
               </dl>
             </div>

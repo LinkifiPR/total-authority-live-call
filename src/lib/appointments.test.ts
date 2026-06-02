@@ -13,8 +13,7 @@ describe("appointment helpers", () => {
           contact: {
             id: "ct_1",
             name: "Jane Smith",
-            email: "jane@example.com",
-            phone: "+447700900123"
+            email: "jane@example.com"
           }
         }
       ]
@@ -28,8 +27,7 @@ describe("appointment helpers", () => {
         endTime: "2026-06-05T15:00:00.000Z",
         contactId: "ct_1",
         clientName: "Jane Smith",
-        email: "jane@example.com",
-        phone: "+447700900123"
+        email: "jane@example.com"
       }
     ]);
   });

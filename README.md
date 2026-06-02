@@ -7,7 +7,7 @@ capturing client-facing notes, bullets, highlights, and text colour.
 
 - Upload and render a PDF audit report in a scrollable left-side viewer.
 - Load upcoming Go High Level sales calls from a Netlify Function and pre-fill
-  the client name, email, phone, and call date.
+  the client name, email, and call date.
 - Capture client-facing notes, bullet points, highlights, and text colour in a
   right-side workspace.
 - Export the notes workspace as a downloadable PDF that includes written notes,
@@ -47,11 +47,12 @@ selector:
 
 - `GHL_API_TOKEN`: Go High Level / LeadConnector private integration token.
 - `GHL_LOCATION_ID`: sub-account location ID.
-- `GHL_CALENDAR_ID`: calendar ID to read booked calls from.
+- `GHL_CALENDAR_ID_1`, `GHL_CALENDAR_ID_2`, `GHL_CALENDAR_ID_3`: calendar
+  IDs to read booked calls from.
 
-Alternatively, use `GHL_USER_ID` or `GHL_GROUP_ID` instead of
-`GHL_CALENDAR_ID` if that is how the sales calendar is scoped. The optional
-`GHL_API_VERSION` defaults to `2021-07-28`.
+The function also supports the older single `GHL_CALENDAR_ID`, `GHL_USER_ID`,
+or `GHL_GROUP_ID` fallback if none of the numbered calendar IDs are present.
+The optional `GHL_API_VERSION` defaults to `2021-07-28`.
 
 ## Decisions
 
