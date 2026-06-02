@@ -96,7 +96,7 @@ async function fetchCalendarAppointments({ config, calendarFilter, startTime, en
   const response = await fetch(requestUrl, {
     headers: {
       Accept: "application/json",
-      Authorization: `Bearer ${config.token}`,
+      Authorization: config.token,
       Version: config.version,
       "Location-Id": config.locationId
     }

@@ -60,7 +60,7 @@ describe("ghl-appointments function", () => {
     expect(firstRequestUrl.searchParams.get("startTime")).toBe("1780272000000");
     expect(firstRequestUrl.searchParams.get("endTime")).toBe("1781049600000");
     expect(firstRequestHeaders.Version).toBe("2023-02-21");
-    expect(firstRequestHeaders.Authorization).toBe("Bearer token");
+    expect(firstRequestHeaders.Authorization).toBe("token");
     expect(body.appointments.map((appointment) => appointment.id)).toEqual([
       "evt_cal_2",
       "evt_cal_1",
