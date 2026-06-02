@@ -17,6 +17,15 @@ export async function handler(event) {
     });
   }
 
+  if (!looksLikeJwt(config.token)) {
+    return jsonResponse(401, {
+      configured: true,
+      appointments: [],
+      error:
+        "GHL_API_TOKEN does not look like the generated HighLevel Private Integration token. Copy the token value itself from HighLevel, not the integration ID/code."
+    });
+  }
+
   const now = new Date();
   const startTime = toHighLevelTimestamp(event.queryStringParameters?.start || now.toISOString());
   const endTime =
@@ -86,6 +95,11 @@ function normalizeBearerToken(value) {
   return value.trim().replace(/^Bearer\s+/i, "");
 }
 
+function looksLikeJwt(value) {
+  const parts = value.split(".");
+  return parts.length === 3 && parts.every((part) => part.length > 0);
+}
+
 async function fetchCalendarAppointments({ config, calendarFilter, startTime, endTime }) {
   const requestUrl = new URL(HIGHLEVEL_EVENTS_URL);
   requestUrl.searchParams.set("locationId", config.locationId);
@@ -96,7 +110,7 @@ async function fetchCalendarAppointments({ config, calendarFilter, startTime, en
   const response = await fetch(requestUrl, {
     headers: {
       Accept: "application/json",
-      Authorization: config.token,
+      Authorization: `Bearer ${config.token}`,
       Version: config.version,
       "Location-Id": config.locationId
     }
