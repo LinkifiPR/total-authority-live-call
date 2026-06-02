@@ -89,18 +89,43 @@ describe("ghl-appointments function", () => {
     expect(body.message).toContain("GHL_CALENDAR_ID_1");
   });
 
-  it("explains when the configured token is not JWT-shaped", async () => {
-    process.env.GHL_API_TOKEN = "integration-code";
+  it("retries with raw token auth when bearer auth is rejected", async () => {
+    process.env.GHL_API_TOKEN = "opaque-private-token";
     process.env.GHL_LOCATION_ID = "loc_1";
     process.env.GHL_CALENDAR_ID_1 = "cal_1";
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 401,
+          json: async () => ({ message: "Invalid JWT" })
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            events: [
+              {
+                id: "evt_1",
+                startTime: "2026-06-05T10:00:00.000Z",
+                contact: { name: "Fallback Client" }
+              }
+            ]
+          })
+        })
+    );
 
     const response = await handler({
       httpMethod: "GET",
       queryStringParameters: {}
     });
     const body = JSON.parse(response.body);
+    const authorizations = global.fetch.mock.calls.map(([, options]) => options.headers.Authorization);
 
-    expect(response.statusCode).toBe(401);
-    expect(body.error).toContain("does not look like the generated HighLevel Private Integration token");
+    expect(response.statusCode).toBe(200);
+    expect(authorizations).toEqual(["Bearer opaque-private-token", "opaque-private-token"]);
+    expect(body.appointments[0].clientName).toBe("Fallback Client");
   });
 });
