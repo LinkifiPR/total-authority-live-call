@@ -1,35 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowRight,
-  Brush,
+  CalendarDays,
   CheckCircle2,
-  Circle,
   Download,
-  Eraser,
   FileText,
   Highlighter,
   List,
   Loader2,
   Maximize2,
   Minimize2,
-  Minus,
   Palette,
-  Pencil,
-  Plus,
-  Square,
   Upload,
   ZoomIn,
   ZoomOut
 } from "lucide-react";
-import {
-  createShape,
-  createStroke,
-  drawElement,
-  extendShape,
-  extendStroke,
-  getCanvasPoint
-} from "./lib/drawing";
-import type { DrawingElement, ShapeKind } from "./lib/drawing";
+import { formatAppointmentOption } from "./lib/appointments";
+import type { Appointment } from "./lib/appointments";
 import { exportElementAsPdf } from "./lib/notesExport";
 
 type PdfPage = {
@@ -42,36 +28,24 @@ type PdfPage = {
 const colors = ["#F97315", "#111827", "#2563EB", "#16A34A", "#DC2626", "#9333EA"];
 
 const starterNotes = `<h2>Call Notes</h2><ul><li>Audit finding:</li><li>Client reaction:</li><li>Recommended next step:</li></ul>`;
-type AnnotationTool = "pen" | ShapeKind;
-
-const annotationTools: Array<{
-  tool: AnnotationTool;
-  label: string;
-  Icon: typeof Pencil;
-}> = [
-  { tool: "pen", label: "Pen", Icon: Pencil },
-  { tool: "rectangle", label: "Rectangle", Icon: Square },
-  { tool: "ellipse", label: "Ellipse", Icon: Circle },
-  { tool: "arrow", label: "Arrow", Icon: ArrowRight }
-];
 
 export default function App() {
   const [clientName, setClientName] = useState("Client");
+  const [clientEmail, setClientEmail] = useState("");
+  const [clientPhone, setClientPhone] = useState("");
+  const [callDateTime, setCallDateTime] = useState("");
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [selectedAppointmentId, setSelectedAppointmentId] = useState("");
+  const [appointmentsStatus, setAppointmentsStatus] = useState("Loading booked calls...");
   const [pdfName, setPdfName] = useState("");
   const [pages, setPages] = useState<PdfPage[]>([]);
   const [pdfStatus, setPdfStatus] = useState("Upload an audit PDF to begin.");
   const [scale, setScale] = useState(1.2);
-  const [activeColor, setActiveColor] = useState("#F97315");
-  const [brushSize, setBrushSize] = useState(4);
-  const [activeTool, setActiveTool] = useState<AnnotationTool>("pen");
-  const [drawingItems, setDrawingItems] = useState<DrawingElement[]>([]);
-  const [draftItem, setDraftItem] = useState<DrawingElement | null>(null);
-  const [isDrawing, setIsDrawing] = useState(false);
+  const [activeTextColor, setActiveTextColor] = useState("#F97315");
   const [isExporting, setIsExporting] = useState(false);
   const [isPdfChromeCollapsed, setIsPdfChromeCollapsed] = useState(false);
   const notesRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const totalPages = pages.length;
 
@@ -79,6 +53,66 @@ export default function App() {
     if (editorRef.current && editorRef.current.innerHTML.trim() === "") {
       editorRef.current.innerHTML = starterNotes;
     }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const start = new Date();
+    const end = new Date(start.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+    async function loadAppointments() {
+      try {
+        const response = await fetch(
+          `/.netlify/functions/ghl-appointments?start=${encodeURIComponent(
+            start.toISOString()
+          )}&end=${encodeURIComponent(end.toISOString())}`,
+          { signal: controller.signal }
+        );
+
+        if (!response.ok) {
+          throw new Error("Booked calls could not be loaded.");
+        }
+
+        if (!response.headers.get("content-type")?.includes("application/json")) {
+          throw new Error("HighLevel calendar is available after Netlify Functions are enabled.");
+        }
+
+        const data = (await response.json()) as {
+          configured?: boolean;
+          appointments?: Appointment[];
+          message?: string;
+          error?: string;
+        };
+
+        if (data.configured === false) {
+          setAppointments([]);
+          setAppointmentsStatus(data.message || "HighLevel calendar is not configured yet.");
+          return;
+        }
+
+        const upcomingAppointments = data.appointments || [];
+        setAppointments(upcomingAppointments);
+        setAppointmentsStatus(
+          upcomingAppointments.length
+            ? `${upcomingAppointments.length} booked call${
+                upcomingAppointments.length === 1 ? "" : "s"
+              } loaded.`
+            : "No booked calls found for the next 30 days."
+        );
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setAppointments([]);
+        setAppointmentsStatus(
+          error instanceof Error ? error.message : "Booked calls could not be loaded."
+        );
+      }
+    }
+
+    loadAppointments();
+    return () => controller.abort();
   }, []);
 
   const renderPdf = useCallback(
@@ -142,81 +176,6 @@ export default function App() {
     }
   };
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-
-    if (!canvas) {
-      return;
-    }
-
-    const resizeCanvas = () => {
-      const rect = canvas.getBoundingClientRect();
-      const ratio = window.devicePixelRatio || 1;
-      canvas.width = Math.max(1, Math.floor(rect.width * ratio));
-      canvas.height = Math.max(1, Math.floor(rect.height * ratio));
-      const context = canvas.getContext("2d");
-
-      if (!context) {
-        return;
-      }
-
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.clearRect(0, 0, rect.width, rect.height);
-      [...drawingItems, ...(draftItem ? [draftItem] : [])].forEach((item) => {
-        drawElement(context, item);
-      });
-    };
-
-    resizeCanvas();
-    window.addEventListener("resize", resizeCanvas);
-    return () => window.removeEventListener("resize", resizeCanvas);
-  }, [drawingItems, draftItem]);
-
-  const startDrawing = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-
-    if (!canvas) {
-      return;
-    }
-
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setIsDrawing(true);
-    const point = getCanvasPoint(event, canvas);
-    setDraftItem(
-      activeTool === "pen"
-        ? createStroke(point, activeColor, brushSize)
-        : createShape(activeTool, point, activeColor, brushSize)
-    );
-  };
-
-  const continueDrawing = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-
-    if (!canvas || !isDrawing) {
-      return;
-    }
-
-    setDraftItem((current) => {
-      if (!current) {
-        return current;
-      }
-
-      const point = getCanvasPoint(event, canvas);
-      return current.type === "pen" ? extendStroke(current, point) : extendShape(current, point);
-    });
-  };
-
-  const finishDrawing = () => {
-    setDraftItem((current) => {
-      if (current) {
-        setDrawingItems((items) => [...items, current]);
-      }
-
-      return null;
-    });
-    setIsDrawing(false);
-  };
-
   const insertBullet = () => {
     editorRef.current?.focus();
     window.document.execCommand("insertUnorderedList");
@@ -225,6 +184,26 @@ export default function App() {
   const insertHighlight = () => {
     editorRef.current?.focus();
     window.document.execCommand("backColor", false, "#FFEDD5");
+  };
+
+  const applyTextColor = (color: string) => {
+    setActiveTextColor(color);
+    editorRef.current?.focus();
+    window.document.execCommand("foreColor", false, color);
+  };
+
+  const selectAppointment = (appointmentId: string) => {
+    setSelectedAppointmentId(appointmentId);
+    const appointment = appointments.find((item) => item.id === appointmentId);
+
+    if (!appointment) {
+      return;
+    }
+
+    setClientName(appointment.clientName || appointment.title || "Client");
+    setClientEmail(appointment.email || "");
+    setClientPhone(appointment.phone || "");
+    setCallDateTime(appointment.startTime);
   };
 
   const exportNotes = async () => {
@@ -264,12 +243,48 @@ export default function App() {
         </div>
 
         <div className="call-details">
+          <label className="call-picker">
+            Booked sales call
+            <select
+              value={selectedAppointmentId}
+              onChange={(event) => selectAppointment(event.target.value)}
+              aria-label="Booked sales call"
+            >
+              <option value="">Select booked call</option>
+              {appointments.map((appointment) => (
+                <option key={appointment.id} value={appointment.id}>
+                  {formatAppointmentOption(appointment)}
+                </option>
+              ))}
+            </select>
+            <span>{appointmentsStatus}</span>
+          </label>
           <label>
             Client
             <input
               value={clientName}
               onChange={(event) => setClientName(event.target.value)}
               aria-label="Client name"
+            />
+          </label>
+          <label>
+            Email
+            <input
+              value={clientEmail}
+              onChange={(event) => setClientEmail(event.target.value)}
+              aria-label="Client email"
+              type="email"
+              placeholder="client@example.com"
+            />
+          </label>
+          <label>
+            Phone
+            <input
+              value={clientPhone}
+              onChange={(event) => setClientPhone(event.target.value)}
+              aria-label="Client phone"
+              type="tel"
+              placeholder="+44..."
             />
           </label>
           <button className="primary-action" onClick={exportNotes} disabled={isExporting}>
@@ -355,14 +370,14 @@ export default function App() {
           </div>
         </section>
 
-        <section className="notes-panel" aria-label="Client-facing notes and annotations">
+        <section className="notes-panel" aria-label="Client-facing notes">
           <div className="panel-head">
             <div>
               <p className="eyebrow">Client Workspace</p>
-              <h2>Notes & Annotations</h2>
+              <h2>Call Notes</h2>
             </div>
             <span className="status-pill orange">
-              <Brush size={16} />
+              <CalendarDays size={16} />
               Export ready
             </span>
           </div>
@@ -374,48 +389,41 @@ export default function App() {
             <button onClick={insertHighlight} title="Highlight selection">
               <Highlighter size={17} />
             </button>
-            <div className="tool-segment" aria-label="Annotation tools">
-              {annotationTools.map(({ tool, label, Icon }) => (
-                <button
-                  key={tool}
-                  className={activeTool === tool ? "active" : ""}
-                  onClick={() => setActiveTool(tool)}
-                  title={label}
-                  aria-label={label}
-                >
-                  <Icon size={17} />
-                </button>
-              ))}
-            </div>
-            <label title="Brush size">
-              <Minus size={14} />
-              <input
-                type="range"
-                min="2"
-                max="12"
-                value={brushSize}
-                onChange={(event) => setBrushSize(Number(event.target.value))}
-              />
-              <Plus size={14} />
-            </label>
-            <div className="swatches" aria-label="Drawing colours">
+            <div className="swatches" aria-label="Text colours">
               <Palette size={17} />
               {colors.map((color) => (
                 <button
                   key={color}
-                  className={color === activeColor ? "active" : ""}
-                  onClick={() => setActiveColor(color)}
+                  className={color === activeTextColor ? "active" : ""}
+                  onClick={() => applyTextColor(color)}
                   style={{ "--swatch": color } as React.CSSProperties}
-                  aria-label={`Select ${color}`}
+                  aria-label={`Apply text colour ${color}`}
                 />
               ))}
             </div>
-            <button onClick={() => setDrawingItems([])} title="Clear drawing">
-              <Eraser size={17} />
-            </button>
           </div>
 
           <div className="export-surface" ref={notesRef}>
+            <div className="client-summary" aria-label="Selected client details">
+              <div>
+                <p className="eyebrow">Selected Call</p>
+                <h3>{clientName || "Client"}</h3>
+              </div>
+              <dl>
+                <div>
+                  <dt>Date</dt>
+                  <dd>{callDateTime ? formatAppointmentOption({ id: "selected", startTime: callDateTime }) : "Manual call"}</dd>
+                </div>
+                <div>
+                  <dt>Email</dt>
+                  <dd>{clientEmail || "Not added"}</dd>
+                </div>
+                <div>
+                  <dt>Phone</dt>
+                  <dd>{clientPhone || "Not added"}</dd>
+                </div>
+              </dl>
+            </div>
             <div
               className="notes-editor"
               ref={editorRef}
@@ -423,22 +431,6 @@ export default function App() {
               suppressContentEditableWarning
               aria-label="Editable call notes"
             />
-
-            <div className="annotation-card">
-              <div>
-                <p className="eyebrow">Annotation Pad</p>
-                <h3>Sketch objections, priorities, and action paths</h3>
-              </div>
-              <canvas
-                ref={canvasRef}
-                className="drawing-canvas"
-                onPointerDown={startDrawing}
-                onPointerMove={continueDrawing}
-                onPointerUp={finishDrawing}
-                onPointerCancel={finishDrawing}
-                aria-label="Annotation drawing canvas"
-              />
-            </div>
           </div>
         </section>
       </main>

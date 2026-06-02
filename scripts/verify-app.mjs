@@ -37,6 +37,8 @@ try {
   await page.locator(".pdf-page").first().waitFor({ timeout: 30000 });
   await page.getByRole("button", { name: /Show controls/i }).waitFor({ timeout: 30000 });
   await page.getByLabel("Client name").fill("ACME Roofing");
+  await page.getByLabel("Client email").fill("owner@acme.example");
+  await page.getByLabel("Client phone").fill("+44 7700 900123");
   await page.locator(".notes-editor").evaluate((editor) => {
     editor.innerHTML = `
       <h2>Call Notes</h2>
@@ -47,29 +49,14 @@ try {
       </ul>
     `;
   });
+  await page.getByRole("button", { name: "Apply text colour #2563EB" }).click();
+  await page.getByRole("button", { name: /Highlight selection/i }).click();
 
-  const canvas = page.locator("canvas[aria-label='Annotation drawing canvas']");
-  const box = await canvas.boundingBox();
+  const canvasCount = await page.locator("canvas").count();
 
-  if (!box) {
-    throw new Error("Drawing canvas was not visible.");
+  if (canvasCount !== 0) {
+    throw new Error("Annotation canvas should not be rendered.");
   }
-
-  await page.mouse.move(box.x + 40, box.y + 90);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 160, box.y + 135, { steps: 8 });
-  await page.mouse.move(box.x + 285, box.y + 72, { steps: 8 });
-  await page.mouse.up();
-  await page.getByRole("button", { name: "Rectangle" }).click();
-  await page.mouse.move(box.x + 330, box.y + 54);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 500, box.y + 142, { steps: 6 });
-  await page.mouse.up();
-  await page.getByRole("button", { name: "Arrow" }).click();
-  await page.mouse.move(box.x + 95, box.y + 220);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 280, box.y + 178, { steps: 6 });
-  await page.mouse.up();
 
   await page.screenshot({ path: desktopScreenshotPath, fullPage: true });
   await page.setViewportSize({ width: 390, height: 900 });
@@ -84,6 +71,7 @@ try {
   const result = {
     url: appUrl,
     pdfPagesRendered: await page.locator(".pdf-page").count(),
+    annotationCanvasesRendered: canvasCount,
     desktopScreenshot: desktopScreenshotPath,
     mobileScreenshot: mobileScreenshotPath,
     exportedNotesPdf: exportedNotesPath,
